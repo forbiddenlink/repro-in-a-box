@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.forbiddenlink/repro-in-a-box",
+  "title": "Repro-in-a-Box",
+  "description": "Automated bug detection with Playwright: scan sites, capture HAR evidence, validate repros.",
+  "repository": {
+    "url": "https://github.com/forbiddenlink/repro-in-a-box",
+    "source": "github"
+  },
+  "version": "2.11.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "repro-in-a-box",
+      "version": "2.11.0",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [
+        { "type": "positional", "value": "mcp" }
+      ]
+    }
+  ]
+}
