@@ -495,28 +495,35 @@ Repro-in-a-Box includes an MCP server for Claude Desktop integration.
 
 ### Setup
 
-1. Build the project:
+The MCP server runs over stdio via `repro mcp` (published to the
+[MCP Registry](https://registry.modelcontextprotocol.io) as
+`io.github.forbiddenlink/repro-in-a-box`). Scans use Playwright, so install a browser once with
+`npx playwright install chromium` if you have not already.
+
+**Claude Code**
+
 ```bash
-pnpm run build
+claude mcp add repro-in-a-box -- npx -y repro-in-a-box mcp
 ```
 
-2. Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+**Claude Desktop** (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+
 ```json
 {
   "mcpServers": {
     "repro-in-a-box": {
-      "command": "node",
-      "args": ["/absolute/path/to/repro-in-a-box/dist/mcp/index.js"]
+      "command": "npx",
+      "args": ["-y", "repro-in-a-box", "mcp"]
     }
   }
 }
 ```
 
-3. Restart Claude Desktop
+Restart Claude Desktop, then ask Claude: "What tools do you have?" You should see
+`scan_site`, `validate_reproduction`, `diff_scans`.
 
-4. Verify it's working:
-   - Ask Claude: "What tools do you have?"
-   - You should see: `scan_site`, `validate_reproduction`, `diff_scans`
+**From a local checkout:** run `pnpm run build`, then use `node /absolute/path/to/repro-in-a-box/dist/cli/index.js mcp`
+(or `dist/mcp/index.js`) as the command.
 
 ### Using with Claude
 
