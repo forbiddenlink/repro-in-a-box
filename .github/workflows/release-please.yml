@@ -34,7 +34,6 @@ jobs:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         id: release
         with:
-          release-type: node
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
 
       # A PR opened with GITHUB_TOKEN never starts pull_request workflows, so the
