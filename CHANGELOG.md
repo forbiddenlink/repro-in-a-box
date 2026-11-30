@@ -5,6 +5,13 @@ All notable changes to repro-in-a-box will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.11.0](https://github.com/forbiddenlink/repro-in-a-box/compare/v2.10.3...v2.11.0) (2026-11-30)
+
+
+### Features
+
+* **mcp:** add repro mcp command and MCP Registry server.json ([#128](https://github.com/forbiddenlink/repro-in-a-box/issues/128)) ([b85e3a4](https://github.com/forbiddenlink/repro-in-a-box/commit/b85e3a434a9129422b54a14588f5ab603f51064d))
+
 ## [2.10.3](https://github.com/forbiddenlink/repro-in-a-box/compare/v2.10.2...v2.10.3) (2026-11-21)
 
 
