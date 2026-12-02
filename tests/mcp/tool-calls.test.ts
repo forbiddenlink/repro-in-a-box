@@ -87,11 +87,26 @@ describe('tools/call dispatch', () => {
     await expect(client.callTool({ name: 'nope', arguments: {} })).rejects.toThrow(/Unknown tool/);
   });
 
-  it('rejects arguments that fail validation', async () => {
-    await expect(
-      client.callTool({ name: 'validate_reproduction', arguments: { bundlePath: 'b.zip', runs: 99 } })
-    ).rejects.toThrow();
-    await expect(client.callTool({ name: 'diff_scans', arguments: {} })).rejects.toThrow();
+  it('returns a readable tool error when arguments fail validation', async () => {
+    const bad = await client.callTool({
+      name: 'validate_reproduction',
+      arguments: { bundlePath: 'b.zip', runs: 99 },
+    });
+    expect(bad.isError).toBe(true);
+    expect((bad.content as { text: string }[])[0].text).toMatch(/Invalid arguments for validate_reproduction.*runs/);
+  });
+
+  it('names the missing fields when diff_scans gets the wrong argument names', async () => {
+    const res = await client.callTool({
+      name: 'diff_scans',
+      arguments: { scan1Path: 'a.json', scan2Path: 'b.json' },
+    });
+    expect(res.isError).toBe(true);
+    const text = (res.content as { text: string }[])[0].text;
+    expect(text).toContain('Invalid arguments for diff_scans');
+    expect(text).toContain('baselinePath');
+    expect(text).toContain('comparisonPath');
+    expect(text).not.toContain('"code"');
   });
 });
 

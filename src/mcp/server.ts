@@ -143,6 +143,18 @@ function toolError(message: string) {
   };
 }
 
+/** Turn a zod failure into a readable tool error that names each bad or missing field. */
+function invalidArgs(tool: string, error: z.ZodError) {
+  const details = error.issues
+    .map((issue) => {
+      const field = issue.path.length > 0 ? issue.path.join('.') : '(arguments)';
+      const missing = issue.code === 'invalid_type' && /received undefined/.test(issue.message);
+      return `${field}: ${missing ? 'required' : issue.message}`;
+    })
+    .join('; ');
+  return toolError(`Invalid arguments for ${tool}: ${details}`);
+}
+
 export class ReproMcpServer {
   private server: Server;
 
@@ -176,11 +188,20 @@ export class ReproMcpServer {
 
       switch (name) {
         case 'scan_site':
-          return this.handleScanSite(ScanSiteArgsSchema.parse(args ?? {}));
+          {
+            const parsed = ScanSiteArgsSchema.safeParse(args ?? {});
+            return parsed.success ? this.handleScanSite(parsed.data) : invalidArgs(name, parsed.error);
+          }
         case 'validate_reproduction':
-          return this.handleValidate(ValidateReproductionArgsSchema.parse(args ?? {}));
+          {
+            const parsed = ValidateReproductionArgsSchema.safeParse(args ?? {});
+            return parsed.success ? this.handleValidate(parsed.data) : invalidArgs(name, parsed.error);
+          }
         case 'diff_scans':
-          return this.handleDiff(DiffScansArgsSchema.parse(args ?? {}));
+          {
+            const parsed = DiffScansArgsSchema.safeParse(args ?? {});
+            return parsed.success ? this.handleDiff(parsed.data) : invalidArgs(name, parsed.error);
+          }
         default:
           throw new Error(`Unknown tool: ${name}`);
       }
