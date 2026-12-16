@@ -150,6 +150,13 @@ describe('relative and fragment URLs', () => {
     expect(consoleUrl('no-scheme/path?password=SECRET')).not.toContain('SECRET');
   });
 
+  it('masks keys that hide a tab, CR or LF inside the name', () => {
+    expect(consoleUrl('/me?tok\ten=SECRET&a=1')).not.toContain('SECRET');
+    expect(consoleUrl('https://x.test/p?tok\ten=SECRET&a=1')).not.toContain('SECRET');
+    expect(consoleUrl('https://x.test/p#access_\ntoken=SECRET')).not.toContain('SECRET');
+    expect(consoleUrl('http://[bad host/a?api\r_key=SECRET')).not.toContain('SECRET');
+  });
+
   it('masks relative request URLs and referer values in a HAR', () => {
     const raw = JSON.stringify({
       log: {

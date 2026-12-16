@@ -216,16 +216,15 @@ function maskPairs(part: string): string {
  * `onChange` is called once when something was masked.
  */
 function redactUrl(raw: string, onChange?: () => void): string {
-  let text = raw;
+  // The WHATWG parser drops tab, CR and LF, so match on the same view of the string.
+  let text = raw.replace(/[\t\n\r]/g, '');
   try {
     const u = new URL(raw);
-    if (u.username || u.password) {
-      u.username = '';
-      u.password = '';
-      text = u.href;
-    }
+    u.username = '';
+    u.password = '';
+    text = u.href;
   } catch {
-    // Relative or unparsable: handled by the string logic below.
+    // Relative or unparsable: use the stripped raw string.
   }
   const hashAt = text.indexOf('#');
   const beforeHash = hashAt >= 0 ? text.slice(0, hashAt) : text;
