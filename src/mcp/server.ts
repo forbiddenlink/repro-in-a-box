@@ -14,6 +14,7 @@ import { diffScans, formatDiff } from '../determinism/diff.js';
 import { VERSION } from '../cli/version.js';
 import { assertHttpUrl, resolveSafePath } from '../utils/safe-path.js';
 import * as fs from 'fs/promises';
+import { importCapture, validateImport, formatReplayCheck } from '../import/index.js';
 
 const MCP_DEFAULTS = {
   DEFAULT_MAX_PAGES: 10,
@@ -45,6 +46,15 @@ const DiffScansArgsSchema = z.object({
   comparisonPath: z.string().min(1),
 });
 
+const ImportCaptureArgsSchema = z.object({
+  harPath: z.string().min(1),
+  consolePath: z.string().min(1).optional(),
+  stepsPath: z.string().min(1).optional(),
+  outDir: z.string().min(1).optional(),
+  validate: z.boolean().optional(),
+});
+
+type ImportCaptureArgs = z.infer<typeof ImportCaptureArgsSchema>;
 type ScanSiteArgs = z.infer<typeof ScanSiteArgsSchema>;
 type ValidateReproductionArgs = z.infer<typeof ValidateReproductionArgsSchema>;
 type DiffScansArgs = z.infer<typeof DiffScansArgsSchema>;
@@ -114,6 +124,21 @@ export const MCP_TOOLS: Tool[] = [
         }
       },
       required: ['bundlePath']
+    }
+  },
+  {
+    name: 'import_capture',
+    description: 'Import an externally captured bug (HAR 1.2, optional console log JSON and steps text) as a repro-in-a-box bundle. Redacts auth headers, cookies and secret parameters, and summarizes failing requests and console errors. Set validate to replay the HAR in a browser. Paths must stay under the current working directory.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        harPath: { type: 'string', description: 'Path to the HAR file (relative to cwd)' },
+        consolePath: { type: 'string', description: 'Optional path to a console log JSON file' },
+        stepsPath: { type: 'string', description: 'Optional path to a free-text steps file' },
+        outDir: { type: 'string', description: 'Optional output directory for the bundle (default: cwd)' },
+        validate: { type: 'boolean', description: 'Replay the HAR in a browser and report whether the failure reproduces (default: false)' }
+      },
+      required: ['harPath']
     }
   },
   {
@@ -201,6 +226,11 @@ export class ReproMcpServer {
           {
             const parsed = DiffScansArgsSchema.safeParse(args ?? {});
             return parsed.success ? this.handleDiff(parsed.data) : invalidArgs(name, parsed.error);
+          }
+        case 'import_capture':
+          {
+            const parsed = ImportCaptureArgsSchema.safeParse(args ?? {});
+            return parsed.success ? this.handleImport(parsed.data) : invalidArgs(name, parsed.error);
           }
         default:
           throw new Error(`Unknown tool: ${name}`);
@@ -326,6 +356,27 @@ export class ReproMcpServer {
       };
     } catch (error) {
       return toolError(`Error comparing scans: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private async handleImport(args: ImportCaptureArgs) {
+    try {
+      const result = await importCapture({
+        harPath: resolveSafePath(args.harPath),
+        consolePath: args.consolePath ? resolveSafePath(args.consolePath) : undefined,
+        stepsPath: args.stepsPath ? resolveSafePath(args.stepsPath) : undefined,
+        outDir: args.outDir ? resolveSafePath(args.outDir) : undefined,
+      });
+      let text = result.text;
+      let isError = false;
+      if (args.validate) {
+        const check = await validateImport(result.bundlePath);
+        text += `\n\n${formatReplayCheck(check)}`;
+        isError = !check.reproduced;
+      }
+      return { content: [{ type: 'text', text }], isError };
+    } catch (error) {
+      return toolError(`Error importing capture: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
