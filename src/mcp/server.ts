@@ -365,6 +365,10 @@ export class ReproMcpServer {
         throw new Error('stepsPath must be a .md or .txt file');
       }
       const stepsPath = args.stepsPath ? await resolveSafeRealPath(args.stepsPath) : undefined;
+      // Check the resolved path too: notes.md could be a symlink to a different file type.
+      if (stepsPath && !/\.(md|txt)$/i.test(stepsPath)) {
+        throw new Error('stepsPath must resolve to a .md or .txt file');
+      }
       const result = await importCapture({
         harPath: await resolveSafeRealPath(args.harPath),
         consolePath: args.consolePath ? await resolveSafeRealPath(args.consolePath) : undefined,

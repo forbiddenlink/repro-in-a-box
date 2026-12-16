@@ -241,6 +241,18 @@ describe('import_capture', () => {
     expect(ok.isError).toBe(false);
   });
 
+  it('checks the steps extension on the resolved path, not the input path', async () => {
+    stage('failures.har');
+    writeFileSync(join(dir, 'secret.env'), 'TOKEN=abc');
+    symlinkSync(join(dir, 'secret.env'), join(dir, 'notes.md'));
+    const res: any = await client.callTool({
+      name: 'import_capture',
+      arguments: { harPath: 'failures.har', stepsPath: 'notes.md' },
+    });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toMatch(/\.md or \.txt/);
+  });
+
   it('replays only when validate is true (replayer mocked)', async () => {
     stage('failures.har');
     vi.mocked(validateReproducibility).mockResolvedValue(replay(95) as any);

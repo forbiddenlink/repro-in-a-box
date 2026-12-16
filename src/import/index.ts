@@ -189,32 +189,56 @@ export function parseConsoleLog(raw: string): ConsoleEntry[] {
 const SENSITIVE_HEADER = /(api[-_]?key|token|secret|passw(or)?d|auth|cookie|session|csrf|xsrf)/i;
 const SENSITIVE_KEY = /(api[-_]?key|apikey|token|secret|passw(or)?d|auth|session|signature|^key$)/i;
 
+function isSensitiveKey(rawKey: string): boolean {
+  let key = rawKey;
+  try {
+    key = decodeURIComponent(rawKey);
+  } catch {
+    // keep the raw key
+  }
+  return SENSITIVE_KEY.test(key);
+}
+
+/** Masks the value of sensitive `key=value` pairs in a query or fragment string. */
+function maskPairs(part: string): string {
+  return part
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=');
+      return eq > 0 && isSensitiveKey(pair.slice(0, eq)) ? `${pair.slice(0, eq)}=${REDACTED}` : pair;
+    })
+    .join('&');
+}
+
 /**
- * Masks credentials and secret-looking query values in a URL string. Strings that are
- * not parsable URLs are returned unchanged. `onChange` is called once per masked part.
+ * Masks credentials and secret-looking values in the query and fragment of a URL string.
+ * Works on absolute, relative and unparsable strings and keeps the original form.
+ * `onChange` is called once when something was masked.
  */
 function redactUrl(raw: string, onChange?: () => void): string {
-  let u: URL;
+  let text = raw;
   try {
-    u = new URL(raw);
-  } catch {
-    return raw;
-  }
-  let changed = false;
-  if (u.username || u.password) {
-    u.username = '';
-    u.password = '';
-    changed = true;
-  }
-  for (const key of [...new Set(u.searchParams.keys())]) {
-    if (SENSITIVE_KEY.test(key)) {
-      u.searchParams.set(key, REDACTED);
-      changed = true;
+    const u = new URL(raw);
+    if (u.username || u.password) {
+      u.username = '';
+      u.password = '';
+      text = u.href;
     }
+  } catch {
+    // Relative or unparsable: handled by the string logic below.
   }
-  if (!changed) return raw;
-  onChange?.();
-  return u.toString();
+  const hashAt = text.indexOf('#');
+  const beforeHash = hashAt >= 0 ? text.slice(0, hashAt) : text;
+  const hash = hashAt >= 0 ? text.slice(hashAt + 1) : undefined;
+  const queryAt = beforeHash.indexOf('?');
+  const base = queryAt >= 0 ? beforeHash.slice(0, queryAt) : beforeHash;
+  const query = queryAt >= 0 ? beforeHash.slice(queryAt + 1) : undefined;
+  const out =
+    base +
+    (query !== undefined ? `?${maskPairs(query)}` : '') +
+    (hash !== undefined ? `#${maskPairs(hash)}` : '');
+  if (out !== raw) onChange?.();
+  return out;
 }
 
 function redactText(text: string): string {

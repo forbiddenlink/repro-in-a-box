@@ -127,3 +127,41 @@ describe('secrets in URLs', () => {
     for (const e of zip.getEntries()) expect(zip.readAsText(e)).not.toContain('SECRET');
   });
 });
+
+describe('relative and fragment URLs', () => {
+  const consoleUrl = (u: string) =>
+    parseConsoleLog(JSON.stringify([{ level: 'error', text: 'x', url: u }]))[0].url as string;
+
+  it('masks secrets in relative URLs and keeps their form', () => {
+    const out = consoleUrl('/me?token=SECRET&page=2');
+    expect(out).not.toContain('SECRET');
+    expect(out.startsWith('/me?')).toBe(true);
+    expect(out).toContain('page=2');
+  });
+
+  it('masks secrets in a hash fragment', () => {
+    expect(consoleUrl('https://x.test/cb#access_token=SECRET&state=ok')).not.toContain('SECRET');
+    expect(consoleUrl('https://x.test/cb#access_token=SECRET&state=ok')).toContain('state=ok');
+    expect(consoleUrl('/cb#access_token=SECRET')).not.toContain('SECRET');
+  });
+
+  it('masks secrets in strings that are not valid URLs', () => {
+    expect(consoleUrl('http://[bad host/a?api_key=SECRET&b=1')).not.toContain('SECRET');
+    expect(consoleUrl('no-scheme/path?password=SECRET')).not.toContain('SECRET');
+  });
+
+  it('masks relative request URLs and referer values in a HAR', () => {
+    const raw = JSON.stringify({
+      log: {
+        version: '1.2',
+        entries: [
+          {
+            request: { method: 'GET', url: '/me?token=SECRET', headers: [{ name: 'Referer', value: '/a#access_token=SECRET' }] },
+            response: { status: 401 },
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(redactHar(parseHar(raw)).har)).not.toContain('SECRET');
+  });
+});
