@@ -102,3 +102,4 @@ out/
 # Next.js
 package-lock.json
 .audit-report.md
+!tests/fixtures/har/*.har
