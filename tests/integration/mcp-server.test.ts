@@ -21,8 +21,8 @@ describe('MCP Server Initialization', () => {
 
   it('exposes the same tools list the handler returns', () => {
     const server = new ReproMcpServer();
-    expect(server.getTools().map((t) => t.name)).toEqual(['scan_site', 'validate_reproduction', 'diff_scans']);
-    expect(MCP_TOOLS).toHaveLength(3);
+    expect(server.getTools().map((t) => t.name)).toEqual(['scan_site', 'validate_reproduction', 'import_capture', 'diff_scans']);
+    expect(MCP_TOOLS).toHaveLength(4);
   });
 });
 

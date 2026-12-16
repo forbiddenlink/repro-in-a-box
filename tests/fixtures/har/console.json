@@ -1,0 +1,5 @@
+[
+  {"level": "error", "text": "Uncaught TypeError: Cannot read properties of undefined (reading 'total')", "url": "https://shop.example.test/static/app.js", "lineNumber": 42},
+  {"level": "warning", "text": "Deprecated API used"},
+  {"level": "log", "text": "cart loaded"}
+]

@@ -4,9 +4,10 @@
  * validate_reproduction and diff_scans. scan_site is not run here: it launches a browser.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { join, resolve } from 'path';
+import { existsSync } from 'fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
@@ -76,9 +77,9 @@ afterEach(async () => {
 const text = (res: any): string => res.content[0].text;
 
 describe('tools/list', () => {
-  it('lists the three tools an agent can call', async () => {
+  it('lists the tools an agent can call', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map(t => t.name).sort()).toEqual(['diff_scans', 'scan_site', 'validate_reproduction']);
+    expect(tools.map(t => t.name).sort()).toEqual(['diff_scans', 'import_capture', 'scan_site', 'validate_reproduction']);
   });
 });
 
@@ -169,5 +170,48 @@ describe('diff_scans', () => {
     });
     expect(res.isError).toBe(true);
     expect(text(res)).toContain('Error comparing scans');
+  });
+});
+
+describe('import_capture', () => {
+  const fixture = (n: string) => resolve(__dirname, '../fixtures/har', n);
+
+  const stage = (name: string) => {
+    writeFileSync(join(dir, name), readFileSync(fixture(name)));
+  };
+
+  it('imports a HAR and returns the failing request summary', async () => {
+    stage('failures.har');
+    const res: any = await client.callTool({ name: 'import_capture', arguments: { harPath: 'failures.har' } });
+    expect(res.isError).toBe(false);
+    expect(text(res)).toContain('Failing requests (3)');
+    expect(text(res)).toContain('https://shop.example.test/api/pay');
+    expect(existsSync(join(dir, text(res).match(/Bundle: (.*)/)![1].replace(dir + '/', '')))).toBe(true);
+    expect(vi.mocked(validateReproducibility)).not.toHaveBeenCalled();
+  });
+
+  it('reports a malformed HAR as a tool error', async () => {
+    stage('malformed.har');
+    const res: any = await client.callTool({ name: 'import_capture', arguments: { harPath: 'malformed.har' } });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toContain('Invalid HAR');
+  });
+
+  it('rejects paths outside the working directory', async () => {
+    const res: any = await client.callTool({ name: 'import_capture', arguments: { harPath: '../x.har' } });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toMatch(/escapes/);
+  });
+
+  it('replays only when validate is true (replayer mocked)', async () => {
+    stage('failures.har');
+    vi.mocked(validateReproducibility).mockResolvedValue(replay(95) as any);
+    const res: any = await client.callTool({
+      name: 'import_capture',
+      arguments: { harPath: 'failures.har', validate: true },
+    });
+    expect(res.isError).toBe(false);
+    expect(text(res)).toContain('REPRODUCED');
+    expect(vi.mocked(validateReproducibility)).toHaveBeenCalledTimes(1);
   });
 });
