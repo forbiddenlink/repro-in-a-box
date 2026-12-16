@@ -175,7 +175,7 @@ export function parseConsoleLog(raw: string): ConsoleEntry[] {
     if (typeof text !== 'string') continue;
     const level = String(item.level ?? item.type ?? item.severity ?? 'log').toLowerCase();
     const entry: ConsoleEntry = { level, text: redactText(text) };
-    if (typeof item.url === 'string') entry.url = item.url;
+    if (typeof item.url === 'string') entry.url = redactUrl(item.url);
     if (typeof item.timestamp === 'string' || typeof item.timestamp === 'number') {
       entry.timestamp = item.timestamp;
     }
@@ -188,6 +188,34 @@ export function parseConsoleLog(raw: string): ConsoleEntry[] {
 
 const SENSITIVE_HEADER = /(api[-_]?key|token|secret|passw(or)?d|auth|cookie|session|csrf|xsrf)/i;
 const SENSITIVE_KEY = /(api[-_]?key|apikey|token|secret|passw(or)?d|auth|session|signature|^key$)/i;
+
+/**
+ * Masks credentials and secret-looking query values in a URL string. Strings that are
+ * not parsable URLs are returned unchanged. `onChange` is called once per masked part.
+ */
+function redactUrl(raw: string, onChange?: () => void): string {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return raw;
+  }
+  let changed = false;
+  if (u.username || u.password) {
+    u.username = '';
+    u.password = '';
+    changed = true;
+  }
+  for (const key of [...new Set(u.searchParams.keys())]) {
+    if (SENSITIVE_KEY.test(key)) {
+      u.searchParams.set(key, REDACTED);
+      changed = true;
+    }
+  }
+  if (!changed) return raw;
+  onChange?.();
+  return u.toString();
+}
 
 function redactText(text: string): string {
   return text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/g, `$1 ${REDACTED}`);
@@ -244,6 +272,10 @@ export function redactHar(input: Har): { har: Har; redactions: Redactions } {
     }
   };
 
+  for (const page of har.log.pages ?? []) {
+    if (typeof page.title === 'string') page.title = redactUrl(page.title, () => r.queryParams++);
+  }
+
   for (const { request, response } of har.log.entries) {
     headers(request.headers);
     headers(response.headers);
@@ -256,21 +288,14 @@ export function redactHar(input: Har): { har: Har; redactions: Redactions } {
         r.queryParams++;
       }
     }
-    try {
-      const u = new URL(request.url);
-      let changed = false;
-      for (const key of [...new Set(u.searchParams.keys())]) {
-        if (SENSITIVE_KEY.test(key)) {
-          u.searchParams.set(key, REDACTED);
-          changed = true;
-        }
+    request.url = redactUrl(request.url, () => r.queryParams++);
+    if (typeof response.redirectURL === 'string') {
+      response.redirectURL = redactUrl(response.redirectURL, () => r.queryParams++);
+    }
+    for (const h of [...(request.headers ?? []), ...(response.headers ?? [])]) {
+      if (typeof h.name === 'string' && /^(referer|location|origin)$/i.test(h.name) && typeof h.value === 'string') {
+        h.value = redactUrl(h.value, () => r.queryParams++);
       }
-      if (changed) {
-        request.url = u.toString();
-        r.queryParams++;
-      }
-    } catch {
-      // Relative or unparsable URL: leave as is.
     }
 
     for (const p of request.postData?.params ?? []) {
@@ -293,9 +318,12 @@ export function redactHar(input: Har): { har: Har; redactions: Redactions } {
 
 function httpUrlOrUndefined(s: unknown): string | undefined {
   if (typeof s !== 'string') return undefined;
+  // Reject whitespace and control characters so the value is safe to carry into scripts.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional control-character check
+  if (/[\s\u0000-\u001f\u007f]/.test(s)) return undefined;
   try {
     const u = new URL(s);
-    return u.protocol === 'http:' || u.protocol === 'https:' ? s : undefined;
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : undefined;
   } catch {
     return undefined;
   }

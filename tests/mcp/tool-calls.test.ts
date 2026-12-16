@@ -4,7 +4,7 @@
  * validate_reproduction and diff_scans. scan_site is not run here: it launches a browser.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, symlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { existsSync } from 'fs';
@@ -201,6 +201,44 @@ describe('import_capture', () => {
     const res: any = await client.callTool({ name: 'import_capture', arguments: { harPath: '../x.har' } });
     expect(res.isError).toBe(true);
     expect(text(res)).toMatch(/escapes/);
+  });
+
+  it('rejects a symlink that escapes the root', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'repro-outside-'));
+    try {
+      writeFileSync(join(outside, 'secret.har'), readFileSync(fixture('failures.har')));
+      symlinkSync(join(outside, 'secret.har'), join(dir, 'link.har'));
+      const res: any = await client.callTool({ name: 'import_capture', arguments: { harPath: 'link.har' } });
+      expect(res.isError).toBe(true);
+      expect(text(res)).toMatch(/escapes/);
+      stage('failures.har');
+      symlinkSync(outside, join(dir, 'linkdir'));
+      const res2: any = await client.callTool({
+        name: 'import_capture',
+        arguments: { harPath: 'failures.har', outDir: 'linkdir/sub' },
+      });
+      expect(res2.isError).toBe(true);
+      expect(text(res2)).toMatch(/escapes/);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('only accepts .md and .txt steps files', async () => {
+    stage('failures.har');
+    writeFileSync(join(dir, 'steps.json'), '{}');
+    const res: any = await client.callTool({
+      name: 'import_capture',
+      arguments: { harPath: 'failures.har', stepsPath: 'steps.json' },
+    });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toMatch(/\.md or \.txt/);
+    writeFileSync(join(dir, 'steps.txt'), '1. go');
+    const ok: any = await client.callTool({
+      name: 'import_capture',
+      arguments: { harPath: 'failures.har', stepsPath: 'steps.txt' },
+    });
+    expect(ok.isError).toBe(false);
   });
 
   it('replays only when validate is true (replayer mocked)', async () => {

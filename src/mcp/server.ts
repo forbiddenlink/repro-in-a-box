@@ -12,7 +12,7 @@ import { createScanRegistry } from '../plugins/index.js';
 import { validateReproducibility } from '../determinism/replayer.js';
 import { diffScans, formatDiff } from '../determinism/diff.js';
 import { VERSION } from '../cli/version.js';
-import { assertHttpUrl, resolveSafePath } from '../utils/safe-path.js';
+import { assertHttpUrl, resolveSafePath, resolveSafeRealPath } from '../utils/safe-path.js';
 import * as fs from 'fs/promises';
 import { importCapture, validateImport, formatReplayCheck } from '../import/index.js';
 
@@ -361,11 +361,15 @@ export class ReproMcpServer {
 
   private async handleImport(args: ImportCaptureArgs) {
     try {
+      if (args.stepsPath && !/\.(md|txt)$/i.test(args.stepsPath)) {
+        throw new Error('stepsPath must be a .md or .txt file');
+      }
+      const stepsPath = args.stepsPath ? await resolveSafeRealPath(args.stepsPath) : undefined;
       const result = await importCapture({
-        harPath: resolveSafePath(args.harPath),
-        consolePath: args.consolePath ? resolveSafePath(args.consolePath) : undefined,
-        stepsPath: args.stepsPath ? resolveSafePath(args.stepsPath) : undefined,
-        outDir: args.outDir ? resolveSafePath(args.outDir) : undefined,
+        harPath: await resolveSafeRealPath(args.harPath),
+        consolePath: args.consolePath ? await resolveSafeRealPath(args.consolePath) : undefined,
+        stepsPath,
+        outDir: args.outDir ? await resolveSafeRealPath(args.outDir) : undefined,
       });
       let text = result.text;
       let isError = false;
