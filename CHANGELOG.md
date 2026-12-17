@@ -5,6 +5,13 @@ All notable changes to repro-in-a-box will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.12.0](https://github.com/forbiddenlink/repro-in-a-box/compare/v2.11.3...v2.12.0) (2026-12-17)
+
+
+### Features
+
+* import external HAR captures as repro bundles ([#136](https://github.com/forbiddenlink/repro-in-a-box/issues/136)) ([ccd16f9](https://github.com/forbiddenlink/repro-in-a-box/commit/ccd16f9cbca9fee713d244f1231fc898960d3357))
+
 ## [2.11.3](https://github.com/forbiddenlink/repro-in-a-box/compare/v2.11.2...v2.11.3) (2026-12-16)
 
 
