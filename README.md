@@ -115,7 +115,8 @@ Complete documentation available in the [docs/](./docs/) directory:
 
 - stdio transport for Claude Desktop
 - Tools: `scan_site` (scan and bundle websites), `validate_reproduction` (validate HAR
-  replay), `diff_scans` (compare scan results)
+  replay), `import_capture` (import an external HAR capture as a bundle), `diff_scans`
+  (compare scan results)
 
 ## Commands
 
@@ -158,6 +159,41 @@ repro scan https://example.com --output ./scan-results.json
 # Watch the browser
 repro scan https://example.com --no-headless --bundle
 ```
+
+### `import` - Turn an external bug capture into a bundle
+
+```bash
+repro import <file.har> [options]
+
+Options:
+  --console <file>            Console log JSON (array of {level, text} entries)
+  --steps <file>              Free-text steps to reproduce
+  -o, --out <dir>             Output directory (default: current directory)
+  --validate                  Replay the HAR in a browser and report whether it reproduces
+  -r, --runs <number>         Replay runs for --validate (default: 3)
+  -t, --threshold <percent>   Minimum score for --validate (default: 70)
+```
+
+Use this when a bug was captured by another tool, for example Chrome DevTools "Save all as
+HAR with content". The command checks the HAR 1.2 shape (malformed files are rejected with
+the offending fields listed), then writes the usual bundle ZIP: `scan-results.json`,
+`recording.har`, `reproduce.sh` and `README.md`, plus `import-summary.json`, `steps.md` and
+`console.json` when given. It prints the page URL(s), requests with status 400 or higher or a
+network error, and console errors (entries with level error).
+
+Before anything is written, `Authorization`, `Cookie`, `Set-Cookie`, API key and token style
+headers, all cookie values, secret-looking query parameters and secret-looking fields in JSON
+bodies are replaced with `[REDACTED]`, and the summary reports how many were changed. Bodies
+that are not JSON are not scanned, so review them before sharing a bundle. Redacted query
+values can stop a replay from matching those requests.
+
+`--validate` is opt-in because it launches a browser (Playwright) and replays the HAR with
+the same code as `repro validate`. The import itself needs no browser. The score compares the
+issue count of the replay with the imported failures, so treat it as a rough signal. The
+command exits with 1 when the score is below the threshold and 2 when the import fails.
+
+The MCP server exposes the same import as `import_capture` (`harPath`, optional `consolePath`,
+`stepsPath`, `outDir` and `validate`).
 
 ### `validate` - Verify reproducibility via HAR replay
 

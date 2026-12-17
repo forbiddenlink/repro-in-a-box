@@ -1,0 +1,3 @@
+1. Open /checkout
+2. Click Pay
+3. See 500 from /api/pay

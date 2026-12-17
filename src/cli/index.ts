@@ -10,6 +10,7 @@ import { diffCommand } from './commands/diff.js';
 import { initCommand } from './commands/init.js';
 import { exportSummaryCommand } from './commands/export-summary.js';
 import { mcpCommand } from './commands/mcp.js';
+import { importCommand } from './commands/import.js';
 import { VERSION } from './version.js';
 import { registerGlobalErrorHandlers } from '../utils/errors.js';
 
@@ -37,6 +38,9 @@ program.addCommand(diffCommand);
 
 // Aggregate-only export: no scan, replay, or upload.
 program.addCommand(exportSummaryCommand);
+
+// Import command: turn an external HAR capture into a bundle
+program.addCommand(importCommand);
 
 // MCP command: start the MCP server over stdio.
 program.addCommand(mcpCommand);
