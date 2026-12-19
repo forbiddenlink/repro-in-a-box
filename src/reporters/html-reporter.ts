@@ -28,7 +28,7 @@ export function generateHtmlReport(results: ScanResults, outputPath: string): vo
       --paper-raised: oklch(0.995 0.004 85);
       --ink: oklch(0.22 0.02 55);
       --ink-muted: oklch(0.45 0.015 55);
-      --ink-faint: oklch(0.62 0.012 55);
+      --ink-faint: oklch(0.54 0.012 55);
       --rule: oklch(0.88 0.01 85);
       --rule-strong: oklch(0.78 0.015 85);
 
@@ -53,7 +53,7 @@ export function generateHtmlReport(results: ScanResults, outputPath: string): vo
       --info: oklch(0.52 0.09 240);
       --info-soft: oklch(0.95 0.02 240);
       --info-ink: oklch(0.4 0.08 240);
-      --success: oklch(0.55 0.12 155);
+      --success: oklch(0.52 0.12 155);
       --success-soft: oklch(0.95 0.03 155);
 
       /* Brand signal — deep teal, not purple */
@@ -916,7 +916,7 @@ export function generateHtmlReport(results: ScanResults, outputPath: string): vo
   </style>
 </head>
 <body>
-  <div class="container">
+  <main class="container">
     <header class="masthead">
       <div>
         <div class="brand">Repro-in-a-Box</div>
@@ -996,7 +996,7 @@ export function generateHtmlReport(results: ScanResults, outputPath: string): vo
       </div>
       <div class="kbd-hint"><kbd>/</kbd> search · <kbd>j</kbd>/<kbd>k</kbd> rows · <kbd>c</kbd> copy · <kbd>d</kbd> theme</div>
     </footer>
-  </div>
+  </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script>
     (function () {
