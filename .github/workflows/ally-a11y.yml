@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Ally accessibility scan
         continue-on-error: true
-        uses: forbiddenlink/ally@16285b4ec3474d97ef11e7a66fa43074188373ac # main
+        uses: forbiddenlink/ally@1afd91a48a4be51548600a1f3070ebd01ca88240 # main
         with:
           path: "."
           threshold: "9999"
