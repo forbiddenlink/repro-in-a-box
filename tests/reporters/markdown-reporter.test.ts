@@ -101,7 +101,7 @@ describe('Markdown Reporter', () => {
             {
               severity: 'warning',
               category: 'test',
-              message: 'foo | bar',
+              message: 'foo | bar \\| baz',
               details: {},
             },
           ],
@@ -129,6 +129,6 @@ describe('Markdown Reporter', () => {
     };
 
     const md = generateMarkdownReport(mockResults);
-    expect(md).toContain('foo \\| bar');
+    expect(md).toContain('foo \\| bar \\\\\\| baz');
   });
 });

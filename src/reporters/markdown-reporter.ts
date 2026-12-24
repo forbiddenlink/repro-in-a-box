@@ -88,5 +88,5 @@ export function generateMarkdownReport(results: ScanResults, outputPath?: string
 }
 
 function escapeMdCell(text: string): string {
-  return text.replace(/\|/g, '\\|').replace(/\n/g, ' ').trim();
+  return text.replace(/[\\|]/g, '\\$&').replace(/\n/g, ' ').trim();
 }
