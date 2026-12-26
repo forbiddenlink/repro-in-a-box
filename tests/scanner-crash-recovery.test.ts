@@ -78,7 +78,7 @@ describe('page crash recovery', () => {
   it('records a crashed page as a finding and continues on a fresh page', async () => {
     browser.context.newPage.mockImplementationOnce(() => {
       const page = browser.makePage();
-      page.$$eval.mockResolvedValue([`${ROOT}a`, `${ROOT}b`]);
+      page.$$eval.mockResolvedValue([{ href: `${ROOT}a` }, { href: `${ROOT}b` }]);
       page.goto
         .mockResolvedValueOnce({ status: () => 200 })
         .mockRejectedValueOnce(new Error('page.goto: Page crashed'));
@@ -102,7 +102,7 @@ describe('page crash recovery', () => {
   it('records a navigation timeout as a finding and continues', async () => {
     browser.context.newPage.mockImplementationOnce(() => {
       const page = browser.makePage();
-      page.$$eval.mockResolvedValue([`${ROOT}slow`, `${ROOT}b`]);
+      page.$$eval.mockResolvedValue([{ href: `${ROOT}slow` }, { href: `${ROOT}b` }]);
       page.goto
         .mockResolvedValueOnce({ status: () => 200 })
         .mockRejectedValueOnce(new Error('page.goto: Timeout 30000ms exceeded.'));
