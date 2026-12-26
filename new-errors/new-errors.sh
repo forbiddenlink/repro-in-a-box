@@ -23,7 +23,10 @@ previous_run="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$ARTIFAC
   jq -r --arg branch "$DEFAULT_BRANCH" --arg run "$GITHUB_RUN_ID" '
     [.artifacts[]
       | select(.expired | not)
-      | select(.workflow_run.head_branch == $branch and (.workflow_run.id | tostring) != $run)]
+      | .workflow_run as $r
+      # A fork can have a branch with the same name, so check the repository too.
+      | select($r.head_repository_id == $r.repository_id)
+      | select($r.head_branch == $branch and ($r.id | tostring) != $run)]
     | sort_by(.created_at) | last | .workflow_run.id // empty')"
 
 if [ -z "$previous_run" ]; then
