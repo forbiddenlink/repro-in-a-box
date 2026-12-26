@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { BaseDetector, IssueCategory, IssueSeverity, type DetectorConfig } from './base.js';
+import { BaseDetector, IssueCategory, IssueSeverity, isBlockedByScanner, type DetectorConfig } from './base.js';
 
 /**
  * Detector for broken assets (images, stylesheets, scripts, fonts)
@@ -72,6 +72,7 @@ export class BrokenAssetsDetector extends BaseDetector {
 
       const failure = request.failure();
       const errorText = failure?.errorText || 'Unknown error';
+      if (isBlockedByScanner(errorText)) return;
 
       // Assets that fail to load are warnings
       this.addIssue(

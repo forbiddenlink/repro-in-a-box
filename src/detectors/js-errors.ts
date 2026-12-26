@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { BaseDetector, IssueCategory, IssueSeverity, type DetectorConfig, type Issue } from './base.js';
+import { BaseDetector, IssueCategory, IssueSeverity, isBlockedByScanner, type DetectorConfig, type Issue } from './base.js';
 
 /**
  * Detector for JavaScript errors, console errors, and unhandled rejections
@@ -28,7 +28,7 @@ export class JavaScriptErrorsDetector extends BaseDetector {
     
     // Listen for console errors
     page.on('console', (msg) => {
-      if (msg.type() === 'error') {
+      if (msg.type() === 'error' && !isBlockedByScanner(msg.text())) {
         this.addIssue(
           this.createIssue(
             'console-error',
