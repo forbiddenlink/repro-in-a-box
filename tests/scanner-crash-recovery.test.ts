@@ -215,6 +215,25 @@ describe('cleanup', () => {
 });
 
 describe('global scan deadline', () => {
+  it('closes a retry browser that finishes launching after the deadline', async () => {
+    browser.context.newPage.mockImplementationOnce(() => {
+      const page = browser.makePage();
+      page.goto.mockRejectedValue(new Error('page.goto: Page crashed'));
+      browser.pages.push(page);
+      return Promise.resolve(page);
+    });
+    const late = { close: vi.fn().mockResolvedValue(undefined), newContext: vi.fn() };
+    vi.mocked(chromium.launch)
+      .mockResolvedValueOnce(browser as never)
+      .mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(late as never), 120)));
+
+    const results = await runScan({ timeouts: { scan: 40 } });
+
+    expect(results.deadlineExceeded).toBe(true);
+    expect(late.close).toHaveBeenCalledTimes(1);
+    expect(late.newContext).not.toHaveBeenCalled();
+  });
+
   it('stops a hung scan, returns partial results and closes the browser', async () => {
     browser.context.newPage.mockImplementationOnce(() => {
       const page = browser.makePage();

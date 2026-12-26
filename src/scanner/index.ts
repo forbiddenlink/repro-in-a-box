@@ -154,6 +154,7 @@ export class Scanner {
   private browser?: Browser;
   /** Clean browser used to retry a crashed page; closed once that page is done */
   private retryBrowser?: Browser;
+  private deadlineExceeded = false;
   private context?: BrowserContext;
   private page?: Page;
   private contextOptions: { recordHar?: { path: string; mode: 'minimal' | 'full' } } = {};
@@ -250,12 +251,18 @@ export class Scanner {
    */
   private async openRetryPage(): Promise<Page> {
     const config = this.config;
-    if (!config || !this.browser?.isConnected()) throw new Error('Target closed');
+    if (!config || this.deadlineExceeded || !this.browser?.isConnected()) throw new Error('Target closed');
     const crashedPage = this.page;
     this.page = undefined;
     if (crashedPage) await safeClose(() => crashedPage.close());
-    this.retryBrowser = await chromium.launch({ headless: config.headless ?? true });
-    const page = await (await this.retryBrowser.newContext()).newPage();
+    const browser = await chromium.launch({ headless: config.headless ?? true });
+    this.retryBrowser = browser;
+    // The deadline may have passed during the launch, before there was a browser for it to close
+    if (this.deadlineExceeded) {
+      await this.closeRetryBrowser();
+      throw new Error('Target closed');
+    }
+    const page = await (await browser.newContext()).newPage();
     this.page = page;
     await this.configurePage(page, config);
     await this.attachDetectors(page);
@@ -525,7 +532,7 @@ export class Scanner {
   async scan(config: ScanConfig): Promise<ScanResults> {
     const startTime = Date.now();
     const pages: PageScanResult[] = [];
-    let deadlineExceeded = false;
+    this.deadlineExceeded = false;
     let deadlineTimer: NodeJS.Timeout | undefined;
     
     // Create progress reporter
@@ -571,7 +578,7 @@ export class Scanner {
       // page cannot hold the scan (and the CI job) open.
       if (config.timeouts?.scan && config.timeouts.scan > 0) {
         deadlineTimer = setTimeout(() => {
-          deadlineExceeded = true;
+          this.deadlineExceeded = true;
           console.warn(`⚠️  Scan deadline of ${config.timeouts?.scan}ms reached, returning partial results`);
           const browser = this.browser;
           if (browser) void safeClose(() => browser.close());
@@ -587,7 +594,7 @@ export class Scanner {
           config.url,
           () => this.openRetryPage()
         )) {
-          if (deadlineExceeded) break;
+          if (this.deadlineExceeded) break;
 
           if (crawledPage.failure) {
             console.log(`💥 Page ${crawledPage.failure === 'crash' ? 'crashed' : 'timed out'}: ${crawledPage.url}`);
@@ -621,7 +628,7 @@ export class Scanner {
         }
       } catch (error) {
         // Errors after the deadline are the browser being closed under us, not a scan failure
-        if (!deadlineExceeded) throw error;
+        if (!this.deadlineExceeded) throw error;
       } finally {
         // Cleanup detectors once
         for (const detector of detectors) {
@@ -645,7 +652,7 @@ export class Scanner {
         pages,
         summary,
         harPath: config.harPath,
-        ...(deadlineExceeded ? { deadlineExceeded: true } : {}),
+        ...(this.deadlineExceeded ? { deadlineExceeded: true } : {}),
       };
 
       await config.hooks?.afterScan?.({ ...hookCtx, results });
