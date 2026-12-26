@@ -1,0 +1,19 @@
+name: Fail on new scan errors
+description: Compare a repro scan with the last one saved on the default branch, and fail only when there are new errors. The job needs the actions:read permission.
+inputs:
+  results-dir:
+    description: Folder that holds this run's scan-results JSON
+    default: repro-results
+  artifact-name:
+    description: Name the scan results are uploaded under
+    default: repro-qa-bundle
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        RESULTS_DIR: ${{ inputs.results-dir }}
+      run: '"$GITHUB_ACTION_PATH/new-errors.sh"'
