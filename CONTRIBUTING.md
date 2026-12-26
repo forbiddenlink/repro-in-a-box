@@ -290,7 +290,9 @@ describe('My Detector', () => {
 Releases are automated by [release-please](.github/workflows/release-please.yml): it opens a
 release PR that bumps the version and updates CHANGELOG.md from conventional commit messages.
 Merging that PR creates the GitHub release and tag. Maintainers do not run `npm version`
-manually; publishing to npm (if not automated) is `pnpm publish` after the release PR merges.
+manually. The GitHub release then starts [publish.yml](.github/workflows/publish.yml), which
+publishes that tag to npm through trusted publishing (no npm token). To publish a tag that
+was missed, run that workflow by hand with the tag name.
 
 ---
 
