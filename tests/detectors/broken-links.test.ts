@@ -1,4 +1,6 @@
-import type { Page } from '@playwright/test';
+import { createServer } from 'node:http';
+import type { AddressInfo, Socket } from 'node:net';
+import { request, type Page } from '@playwright/test';
 import { describe, expect, it, vi } from 'vitest';
 import { BrokenLinksDetector } from '../../src/detectors/broken-links.js';
 
@@ -44,4 +46,29 @@ describe('BrokenLinksDetector section links', () => {
 
     expect(issues.map((issue) => issue.type)).toEqual(['broken-link-404']);
   });
+});
+
+describe('BrokenLinksDetector connections', () => {
+  it('does not report working links when the server stops answering on a kept-open connection', async () => {
+    const used = new Set<Socket>();
+    const server = createServer((req, res) => {
+      if (used.has(req.socket)) return;
+      used.add(req.socket);
+      res.setHeader('content-length', '5');
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const context = await request.newContext();
+    const { page } = makePage(`${base}/`, [`${base}/one`, `${base}/two`]);
+
+    try {
+      const issues = await new BrokenLinksDetector().scan(Object.assign(page, { request: context }));
+      expect(issues).toHaveLength(0);
+    } finally {
+      await context.dispose();
+      server.closeAllConnections();
+      server.close();
+    }
+  }, 15_000);
 });

@@ -74,7 +74,9 @@ export class BrokenLinksDetector extends BaseDetector {
           // Make a HEAD request to check if link is alive
           const response = await page.request.head(link.href, {
             timeout: 5000,
-            maxRedirects: 5
+            maxRedirects: 5,
+            // A connection kept open from an earlier page can be dead by now, and would time out
+            headers: { connection: 'close' }
           });
           
           const status = response.status();
