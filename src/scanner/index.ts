@@ -24,6 +24,8 @@ export interface TimeoutConfig {
 const CLOSE_TIMEOUT_MS = 10_000;
 /** A fresh context every few pages keeps one renderer from accumulating state until it dies. */
 const PAGES_PER_CONTEXT = 3;
+/** Detectors that only make sense on an HTML page */
+const HTML_ONLY_DETECTORS = new Set(['accessibility', 'seo']);
 
 async function safeClose(closeFn: () => Promise<unknown>): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
@@ -150,6 +152,9 @@ export interface ScanResult {
 export class Scanner {
   private registry: DetectorRegistry;
   private browser?: Browser;
+  /** Clean browser used to retry a crashed page; closed once that page is done */
+  private retryBrowser?: Browser;
+  private deadlineExceeded = false;
   private context?: BrowserContext;
   private page?: Page;
   private contextOptions: { recordHar?: { path: string; mode: 'minimal' | 'full' } } = {};
@@ -210,23 +215,64 @@ export class Scanner {
       this.page = await this.context.newPage();
     }
     this.pagesInContext = 0;
+    await this.configurePage(this.page, config);
+    return this.page;
+  }
 
+  private async configurePage(page: Page, config: ScanConfig): Promise<void> {
     // Apply action timeout if configured
     if (config.timeouts?.action) {
-      this.page.setDefaultTimeout(config.timeouts.action);
+      page.setDefaultTimeout(config.timeouts.action);
     }
     
     // Apply navigation timeout if configured
     if (config.timeouts?.navigation) {
-      this.page.setDefaultNavigationTimeout(config.timeouts.navigation);
+      page.setDefaultNavigationTimeout(config.timeouts.navigation);
     }
     
     // Setup asset blocking if enabled (default: enabled)
     const assetConfig = config.assetBlocking ?? { enabled: true };
     if (assetConfig.enabled !== false) {
-      await this.setupAssetBlocking(this.page, assetConfig);
+      await this.setupAssetBlocking(page, assetConfig);
     }
-    return this.page;
+  }
+
+  private async attachDetectors(page: Page): Promise<void> {
+    for (const detector of this.registry.getEnabled()) {
+      await detector.attach(page, this.registry.getConfig(detector.id));
+    }
+  }
+
+  /**
+   * Move to a page in a newly launched browser after a crash. Chromium's headless shell can
+   * crash on a healthy page because of the pages it loaded earlier, and a new context in the
+   * same browser does not clear that. The main context stays open because it owns the HAR, so
+   * a retried page is scanned but not recorded.
+   */
+  private async openRetryPage(): Promise<Page> {
+    const config = this.config;
+    if (!config || this.deadlineExceeded || !this.browser?.isConnected()) throw new Error('Target closed');
+    const crashedPage = this.page;
+    this.page = undefined;
+    if (crashedPage) await safeClose(() => crashedPage.close());
+    const browser = await chromium.launch({ headless: config.headless ?? true });
+    this.retryBrowser = browser;
+    // The deadline may have passed during the launch, before there was a browser for it to close
+    if (this.deadlineExceeded) {
+      await this.closeRetryBrowser();
+      throw new Error('Target closed');
+    }
+    const page = await (await browser.newContext()).newPage();
+    this.page = page;
+    await this.configurePage(page, config);
+    await this.attachDetectors(page);
+    return page;
+  }
+
+  private async closeRetryBrowser(): Promise<void> {
+    const browser = this.retryBrowser;
+    this.retryBrowser = undefined;
+    if (browser) await safeClose(() => browser.close());
   }
 
   /**
@@ -243,10 +289,8 @@ export class Scanner {
       if (oldContext) await safeClose(() => oldContext.close());
       this.context = await this.browser.newContext(this.contextOptions);
     }
-    const page = await this.openPage();
-    for (const detector of this.registry.getEnabled()) {
-      await detector.attach(page, this.registry.getConfig(detector.id));
-    }
+    await this.closeRetryBrowser();
+    await this.attachDetectors(await this.openPage());
   }
   
   /**
@@ -328,6 +372,7 @@ export class Scanner {
     if (page) await safeClose(() => page.close());
     if (context) await safeClose(() => context.close());
     if (browser) await safeClose(() => browser.close());
+    await this.closeRetryBrowser();
   }
 
   /** Synthetic result for a page that crashed or timed out, so it shows up as a finding */
@@ -399,7 +444,9 @@ export class Scanner {
    * Scan a single page with all enabled detectors
    */
   private async scanPage(page: Page, crawledPage: CrawledPage): Promise<PageScanResult> {
-    const detectors = this.registry.getEnabled();
+    // A text file such as /llms.txt has no title, language or headings to check
+    const isHtml = !crawledPage.contentType || /html/i.test(crawledPage.contentType);
+    const detectors = this.registry.getEnabled().filter((d) => isHtml || !HTML_ONLY_DETECTORS.has(d.id));
     const detectorResults: DetectorResult[] = [];
     let screenshotPath: string | undefined;
     
@@ -485,7 +532,7 @@ export class Scanner {
   async scan(config: ScanConfig): Promise<ScanResults> {
     const startTime = Date.now();
     const pages: PageScanResult[] = [];
-    let deadlineExceeded = false;
+    this.deadlineExceeded = false;
     let deadlineTimer: NodeJS.Timeout | undefined;
     
     // Create progress reporter
@@ -531,18 +578,23 @@ export class Scanner {
       // page cannot hold the scan (and the CI job) open.
       if (config.timeouts?.scan && config.timeouts.scan > 0) {
         deadlineTimer = setTimeout(() => {
-          deadlineExceeded = true;
+          this.deadlineExceeded = true;
           console.warn(`⚠️  Scan deadline of ${config.timeouts?.scan}ms reached, returning partial results`);
           const browser = this.browser;
           if (browser) void safeClose(() => browser.close());
+          void this.closeRetryBrowser();
         }, config.timeouts.scan);
         deadlineTimer.unref?.();
       }
 
       try {
         // Crawl and scan pages
-        for await (const crawledPage of crawler.crawl(() => this.page as Page, config.url)) {
-          if (deadlineExceeded) break;
+        for await (const crawledPage of crawler.crawl(
+          () => this.page as Page,
+          config.url,
+          () => this.openRetryPage()
+        )) {
+          if (this.deadlineExceeded) break;
 
           if (crawledPage.failure) {
             console.log(`💥 Page ${crawledPage.failure === 'crash' ? 'crashed' : 'timed out'}: ${crawledPage.url}`);
@@ -568,13 +620,15 @@ export class Scanner {
           // Start the next page in a fresh context so one renderer never serves the whole crawl.
           // Skipped while recording HAR, which is tied to the context.
           this.pagesInContext++;
-          if (!config.recordHar && this.pagesInContext >= PAGES_PER_CONTEXT) {
+          if (this.retryBrowser) {
+            await this.recyclePage(false);
+          } else if (!config.recordHar && this.pagesInContext >= PAGES_PER_CONTEXT) {
             await this.recyclePage(true);
           }
         }
       } catch (error) {
         // Errors after the deadline are the browser being closed under us, not a scan failure
-        if (!deadlineExceeded) throw error;
+        if (!this.deadlineExceeded) throw error;
       } finally {
         // Cleanup detectors once
         for (const detector of detectors) {
@@ -598,7 +652,7 @@ export class Scanner {
         pages,
         summary,
         harPath: config.harPath,
-        ...(deadlineExceeded ? { deadlineExceeded: true } : {}),
+        ...(this.deadlineExceeded ? { deadlineExceeded: true } : {}),
       };
 
       await config.hooks?.afterScan?.({ ...hookCtx, results });
