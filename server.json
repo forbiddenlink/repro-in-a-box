@@ -7,12 +7,12 @@
     "url": "https://github.com/forbiddenlink/repro-in-a-box",
     "source": "github"
   },
-  "version": "2.12.6",
+  "version": "2.12.7",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "repro-in-a-box",
-      "version": "2.12.6",
+      "version": "2.12.7",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
