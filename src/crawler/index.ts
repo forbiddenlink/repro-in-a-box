@@ -44,6 +44,8 @@ export interface CrawledPage {
   depth: number;
   statusCode: number;
   timestamp: number;
+  /** Content-Type of the response, when the server sent one */
+  contentType?: string;
   /** Set when the page could not be loaded; the scanner records it as a finding and recovers */
   failure?: 'crash' | 'timeout';
   /** Error message for a failed page */
@@ -186,6 +188,7 @@ export class Crawler {
       depth,
       statusCode,
       timestamp,
+      contentType: response?.headers?.()['content-type'],
     };
     
     // Call the onPage callback if provided
@@ -213,7 +216,9 @@ export class Crawler {
    */
   async *crawl(
     pageOrGetter: Page | (() => Page),
-    startUrl: string
+    startUrl: string,
+    /** Supplies a page in a clean browser, so a crash is only reported when it happens twice */
+    recoverFromCrash?: () => Promise<Page>
   ): AsyncGenerator<CrawledPage, void, unknown> {
     // Reset state
     this.visited.clear();
@@ -236,7 +241,13 @@ export class Crawler {
       // The scanner may swap in a fresh page after a crash, so resolve it per navigation
       const page = typeof pageOrGetter === 'function' ? pageOrGetter() : pageOrGetter;
       try {
-        const result = await this.crawlPage(page, url, depth);
+        let result: CrawledPage;
+        try {
+          result = await this.crawlPage(page, url, depth);
+        } catch (error) {
+          if (!recoverFromCrash || !isPageCrashError(error)) throw error;
+          result = await this.crawlPage(await recoverFromCrash(), url, depth);
+        }
         yield result;
       } catch (error) {
         const crashed = isPageCrashError(error);

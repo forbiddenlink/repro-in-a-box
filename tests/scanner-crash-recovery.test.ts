@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { chromium } from '@playwright/test';
 import { Scanner } from '../src/scanner/index.js';
 import { DetectorRegistry } from '../src/detectors/registry.js';
 import { IssueCategory, type Detector } from '../src/detectors/base.js';
@@ -26,6 +27,7 @@ const browser = vi.hoisted(() => {
     pages: [] as ReturnType<typeof makePage>[],
     context,
     newContext: vi.fn().mockResolvedValue(context),
+    isConnected: vi.fn().mockReturnValue(true),
     close: vi.fn().mockResolvedValue(undefined),
   };
 });
@@ -34,9 +36,9 @@ vi.mock('@playwright/test', () => ({
   chromium: { launch: vi.fn().mockResolvedValue(browser) },
 }));
 
-function createDetector(): Detector {
+function createDetector(id = 'test'): Detector {
   return {
-    id: 'test',
+    id,
     name: 'Test detector',
     description: 'Synthetic detector',
     category: IssueCategory.CUSTOM,
@@ -75,13 +77,20 @@ beforeEach(() => {
 });
 
 describe('page crash recovery', () => {
-  it('records a crashed page as a finding and continues on a fresh page', async () => {
+  it('records a page that crashes twice as a finding and continues on a fresh page', async () => {
     browser.context.newPage.mockImplementationOnce(() => {
       const page = browser.makePage();
       page.$$eval.mockResolvedValue([{ href: `${ROOT}a` }, { href: `${ROOT}b` }]);
       page.goto
         .mockResolvedValueOnce({ status: () => 200 })
         .mockRejectedValueOnce(new Error('page.goto: Page crashed'));
+      browser.pages.push(page);
+      return Promise.resolve(page);
+    });
+
+    browser.context.newPage.mockImplementationOnce(() => {
+      const page = browser.makePage();
+      page.goto.mockRejectedValueOnce(new Error('page.goto: Page crashed'));
       browser.pages.push(page);
       return Promise.resolve(page);
     });
@@ -97,6 +106,26 @@ describe('page crash recovery', () => {
     // The crashed page was replaced, and the next URL loaded on the replacement.
     expect(browser.pages.length).toBeGreaterThanOrEqual(2);
     expect(browser.pages[browser.pages.length - 1].goto).toHaveBeenCalledWith(`${ROOT}b`, expect.anything());
+  });
+
+  it('scans a page that only crashed because of earlier pages, using a clean browser', async () => {
+    browser.context.newPage.mockImplementationOnce(() => {
+      const page = browser.makePage();
+      page.$$eval.mockResolvedValue([{ href: `${ROOT}a` }, { href: `${ROOT}b` }]);
+      page.goto
+        .mockResolvedValueOnce({ status: () => 200 })
+        .mockRejectedValueOnce(new Error('page.goto: Page crashed'));
+      browser.pages.push(page);
+      return Promise.resolve(page);
+    });
+
+    const results = await runScan();
+
+    expect(results.pages.map((p) => p.url)).toEqual([ROOT, `${ROOT}a`, `${ROOT}b`]);
+    expect(results.summary.totalIssues).toBe(0);
+    expect(chromium.launch).toHaveBeenCalledTimes(2);
+    // The clean browser is closed after that page, so both launches are closed by the end.
+    expect(browser.close).toHaveBeenCalledTimes(2);
   });
 
   it('records a navigation timeout as a finding and continues', async () => {
@@ -126,6 +155,33 @@ describe('page crash recovery', () => {
       return Promise.resolve(page);
     });
     await expect(runScan()).rejects.toThrow('ERR_NAME_NOT_RESOLVED');
+  });
+});
+
+describe('pages that are not HTML', () => {
+  it.each([
+    ['text/plain; charset=utf-8', 0],
+    ['text/html; charset=utf-8', 1],
+  ])('runs the SEO check on %s %i times', async (contentType, calls) => {
+    browser.context.newPage.mockImplementationOnce(() => {
+      const page = browser.makePage();
+      page.goto.mockResolvedValue({ status: () => 200, headers: () => ({ 'content-type': contentType }) });
+      browser.pages.push(page);
+      return Promise.resolve(page);
+    });
+    const seo = createDetector('seo');
+    const other = createDetector();
+    const registry = new DetectorRegistry();
+    registry.register(seo);
+    registry.register(other);
+    await new Scanner(registry).scan({
+      url: ROOT,
+      crawler: { maxDepth: 0, maxPages: 1, rateLimitMs: 0 },
+      assetBlocking: { enabled: false },
+      progressFormat: 'minimal',
+    });
+    expect(seo.scan).toHaveBeenCalledTimes(calls);
+    expect(other.scan).toHaveBeenCalledTimes(1);
   });
 });
 
