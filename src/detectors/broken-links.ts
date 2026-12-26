@@ -2,6 +2,11 @@ import type { Page } from '@playwright/test';
 import { readLinks } from '../utils/links.js';
 import { BaseDetector, IssueCategory, IssueSeverity, type DetectorConfig, type Issue } from './base.js';
 
+/** Drop the `#section` part, which is never sent to the server */
+function withoutSection(url: string): string {
+  return url.split('#', 1)[0] ?? url;
+}
+
 /**
  * Detector for broken internal and external links
  */
@@ -49,14 +54,16 @@ export class BrokenLinksDetector extends BaseDetector {
       
       // Check each link (limited to avoid long scan times)
       const linksToCheck = links.slice(0, 50); // Limit to first 50 links
+      const currentPage = withoutSection(page.url());
       
       for (const link of linksToCheck) {
-        // Skip already checked links
-        if (this.checkedLinks.has(link.href)) {
+        // Skip pages already checked, and links to a section of this page, which has already loaded
+        const target = withoutSection(link.href);
+        if (target === currentPage || this.checkedLinks.has(target)) {
           continue;
         }
         
-        this.checkedLinks.add(link.href);
+        this.checkedLinks.add(target);
         
         // Skip non-HTTP/HTTPS links
         if (!link.href.startsWith('http://') && !link.href.startsWith('https://')) {
