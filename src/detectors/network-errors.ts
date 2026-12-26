@@ -21,6 +21,9 @@ export class NetworkErrorsDetector extends BaseDetector {
       let severity = IssueSeverity.ERROR;
       if (errorText.includes('timeout') || errorText.includes('TIMED_OUT')) {
         severity = IssueSeverity.WARNING;
+      } else if (errorText.includes('ERR_ABORTED')) {
+        // The browser cancelled it, usually because the page moved on, so the server did not fail
+        severity = IssueSeverity.WARNING;
       } else if (errorText.includes('REFUSED') || errorText.includes('DNS')) {
         severity = IssueSeverity.CRITICAL;
       }
