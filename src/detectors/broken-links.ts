@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { readLinks } from '../utils/links.js';
 import { BaseDetector, IssueCategory, IssueSeverity, type DetectorConfig, type Issue } from './base.js';
 
 /**
@@ -44,16 +45,7 @@ export class BrokenLinksDetector extends BaseDetector {
 
   async scan(page: Page, _config?: DetectorConfig): Promise<Issue[]> {
     try {
-      // Extract all links from the page using $$eval for proper typing
-      const links = await page.$$eval(
-        'a[href]',
-        (anchors: Element[]) =>
-          anchors.map((a) => ({
-            href: (a as unknown as { href: string }).href ?? '',
-            text: a.textContent?.trim() ?? '',
-            rel: a.getAttribute('rel') ?? ''
-          }))
-      );
+      const links = await page.$$eval('a[href]', readLinks);
       
       // Check each link (limited to avoid long scan times)
       const linksToCheck = links.slice(0, 50); // Limit to first 50 links

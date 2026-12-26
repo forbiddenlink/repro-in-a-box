@@ -1,4 +1,5 @@
 import { type Page } from '@playwright/test';
+import { readLinks } from '../utils/links.js';
 
 /**
  * Configuration for crawler
@@ -155,12 +156,8 @@ export class Crawler {
    * Extract links from a page
    */
   private async extractLinks(page: Page): Promise<string[]> {
-    // Use page.$$eval which handles browser context typing properly
-    return await page.$$eval('a[href]', (anchors) =>
-      anchors
-        .map((a) => (a as { href?: string }).href ?? '')
-        .filter((href) => href && href.trim() !== '')
-    );
+    const links = await page.$$eval('a[href]', readLinks);
+    return links.map((link) => link.href).filter((href) => href.trim() !== '');
   }
   
   /**
