@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { BaseDetector, IssueCategory, IssueSeverity, type DetectorConfig } from './base.js';
+import { BaseDetector, IssueCategory, IssueSeverity, isBlockedByScanner, type DetectorConfig } from './base.js';
 
 /**
  * Detector for network request failures, timeouts, and errors
@@ -15,6 +15,7 @@ export class NetworkErrorsDetector extends BaseDetector {
     page.on('requestfailed', (request) => {
       const failure = request.failure();
       const errorText = failure?.errorText || 'Unknown error';
+      if (isBlockedByScanner(errorText)) return;
       
       // Determine severity based on error type
       let severity = IssueSeverity.ERROR;

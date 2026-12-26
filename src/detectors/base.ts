@@ -128,6 +128,14 @@ export interface Detector {
 }
 
 /**
+ * True for a request the scanner aborted itself (asset blocking), going by Chromium's
+ * error text. Such a request says nothing about the health of the site.
+ */
+export function isBlockedByScanner(errorText: string): boolean {
+  return errorText.includes('ERR_BLOCKED_BY_CLIENT');
+}
+
+/**
  * Abstract base class with common detector functionality
  */
 export abstract class BaseDetector implements Detector {
