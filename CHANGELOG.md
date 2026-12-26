@@ -5,6 +5,13 @@ All notable changes to repro-in-a-box will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.12.8](https://github.com/forbiddenlink/repro-in-a-box/compare/v2.12.7...v2.12.8) (2026-12-26)
+
+
+### Bug Fixes
+
+* **network-errors:** report cancelled requests as warnings ([#162](https://github.com/forbiddenlink/repro-in-a-box/issues/162)) ([ae59aa8](https://github.com/forbiddenlink/repro-in-a-box/commit/ae59aa8c86261e2d1ca91aa3e31a9f4bc578c5fa))
+
 ## [2.12.7](https://github.com/forbiddenlink/repro-in-a-box/compare/v2.12.6...v2.12.7) (2026-12-26)
 
 
