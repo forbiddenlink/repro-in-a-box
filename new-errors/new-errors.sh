@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Fail when this scan has errors that the last saved scan on the default branch did not have.
-# Needs: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, DEFAULT_BRANCH, ARTIFACT_NAME, RESULTS_DIR
+# Fail when this scan has errors that the last passing scan on the default branch did not have.
+# Needs: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_WORKFLOW_REF, DEFAULT_BRANCH, ARTIFACT_NAME,
+# RESULTS_DIR, ACCEPT
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -19,26 +20,43 @@ newest_result() {
 
 current="$(newest_result "$RESULTS_DIR")"
 
-previous_run="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$ARTIFACT_NAME&per_page=100" |
-  jq -r --arg branch "$DEFAULT_BRANCH" --arg run "$GITHUB_RUN_ID" '
-    [.artifacts[]
-      | select(.expired | not)
-      | .workflow_run as $r
-      # A fork can have a branch with the same name, so check the repository too.
-      | select($r.head_repository_id == $r.repository_id)
-      | select($r.head_branch == $branch and ($r.id | tostring) != $run)]
-    | sort_by(.created_at) | last | .workflow_run.id // empty')"
+if [ "$ACCEPT" = true ]; then
+  echo "::notice::Accepted. This scan becomes the baseline, including any errors in it."
+  exit 0
+fi
 
-if [ -z "$previous_run" ]; then
+# GITHUB_WORKFLOW_REF looks like owner/repo/.github/workflows/scan.yml@refs/heads/main
+workflow="${GITHUB_WORKFLOW_REF%@*}"
+workflow="${workflow##*/}"
+
+# Compare with the last scan of this URL that passed. A failed scan never becomes the
+# baseline, so an error keeps failing the run until it is fixed or accepted.
+# A fork can have a branch with the same name, so check the repository too.
+passed_runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=$DEFAULT_BRANCH&status=success&per_page=20" |
+  jq -r '.workflow_runs[] | select(.head_repository.id == .repository.id) | .id')"
+
+if [ -z "$passed_runs" ]; then
   echo "::notice::No earlier scan to compare with. This scan becomes the baseline."
   exit 0
 fi
 
-gh run download "$previous_run" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT_NAME" -D "$work"
-previous="$(newest_result "$work")"
+url="$(jq -r .url "$current")"
+previous=""
+for previous_run in $passed_runs; do
+  # Passing here would hide an error that has been failing for longer than results are kept.
+  if ! gh run download "$previous_run" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT_NAME" -D "$work/$previous_run"; then
+    echo "::error::Could not get the results of passing run $previous_run. If they expired, review this scan, then run the workflow with accept to start a new baseline."
+    exit 1
+  fi
+  candidate="$(newest_result "$work/$previous_run")"
+  if [ "$(jq -r .url "$candidate")" = "$url" ]; then
+    previous="$candidate"
+    break
+  fi
+done
 
-if [ "$(jq -r .url "$previous")" != "$(jq -r .url "$current")" ]; then
-  echo "::notice::The last scan covered a different URL, so there is nothing to compare."
+if [ -z "$previous" ]; then
+  echo "::notice::No recent passing scan covered this URL, so there is nothing to compare."
   exit 0
 fi
 
