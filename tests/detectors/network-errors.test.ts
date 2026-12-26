@@ -79,6 +79,12 @@ describe('NetworkErrorsDetector', () => {
       expect(detector.issues[0].severity).toBe(IssueSeverity.WARNING);
     });
 
+    it('should report requests the browser cancelled as WARNING', () => {
+      requestFailedHandler!(createMockFailedRequest('net::ERR_ABORTED'));
+      expect(detector.issues).toHaveLength(1);
+      expect(detector.issues[0].severity).toBe(IssueSeverity.WARNING);
+    });
+
     it('should report REFUSED errors as CRITICAL', () => {
       requestFailedHandler!(createMockFailedRequest('net::ERR_CONNECTION_REFUSED'));
       expect(detector.issues).toHaveLength(1);
